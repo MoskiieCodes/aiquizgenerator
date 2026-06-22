@@ -8,6 +8,7 @@ require_once($GLOBALS['CFG']->libdir . '/questionlib.php');
 require_once($GLOBALS['CFG']->dirroot . '/question/type/multichoice/questiontype.php');
 require_once($GLOBALS['CFG']->dirroot . '/question/type/essay/questiontype.php');
 require_once($GLOBALS['CFG']->dirroot .'/question/type/truefalse/questiontype.php');
+require_once($GLOBALS['CFG']->dirroot .'/question/type/shortanswer/questiontype.php');
 
 class questionbank_manager {
 
@@ -323,10 +324,93 @@ class questionbank_manager {
 
         return true;
     }
-
+    // ------------------------------------------------------- OPM & LRR - Short Answer  ------------------------------------------------------- //
     private static function import_shortanswer(\stdClass $question) {
-        throw new \moodle_exception(
-            'Short Answer import not implemented yet.'
+
+        global $DB;
+
+        if (!empty($question->imported)) {
+            return true;
+        }
+
+        $request = $DB->get_record(
+            'local_aiqg_requests',
+            ['id' => $question->requestid],
+            '*',
+            MUST_EXIST
         );
+
+        $categoryid = $request->categoryid;
+
+        $data = json_decode($question->answerdata, true);
+
+        if (empty($data['answer'])) {
+            throw new \moodle_exception(
+                'Missing answer for question ID ' .
+                $question->id
+            );
+        }
+
+        $qtype = \question_bank::get_qtype('shortanswer');
+
+        $questionrecord = new \stdClass();
+        $questionrecord->qtype = 'shortanswer';
+
+        $form = new \stdClass();
+
+        $form->category = $categoryid;
+
+        $form->name = substr(
+            strip_tags($question->questiontext),
+            0,
+            100
+        );
+
+        $form->questiontext = [
+            'text' => $question->questiontext,
+            'format' => FORMAT_HTML
+        ];
+
+        $form->generalfeedback = [
+            'text' => '',
+            'format' => FORMAT_HTML
+        ];
+
+        $form->defaultmark = 1;
+
+        $form->usecase = 0;
+
+        $form->answer = [
+            $data['answer']
+        ];
+
+        $form->fraction = [
+            1
+        ];
+
+        $form->feedback = [
+            [
+                'text' => 'Correct',
+                'format' => FORMAT_HTML
+            ]
+        ];
+
+        $createdquestion = $qtype->save_question(
+            $questionrecord,
+            $form
+        );
+
+        $question->imported = 1;
+
+        if (property_exists($question, 'moodlequestionid')) {
+            $question->moodlequestionid = $createdquestion->id;
+        }
+
+        $DB->update_record(
+            'local_aiqg_questions',
+            $question
+        );
+
+        return true;
     }
 }
