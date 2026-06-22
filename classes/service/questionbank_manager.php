@@ -6,6 +6,7 @@ defined('MOODLE_INTERNAL') || die();
 
 require_once($GLOBALS['CFG']->libdir . '/questionlib.php');
 require_once($GLOBALS['CFG']->dirroot . '/question/type/multichoice/questiontype.php');
+require_once($GLOBALS['CFG']->dirroot . '/question/type/essay/questiontype.php');
 
 class questionbank_manager {
 
@@ -37,6 +38,8 @@ class questionbank_manager {
         }
     }
 
+    // --------------------------------------------------- OPM & LRR - Multichoice ------------------------------------------------------- //
+    
     private static function import_multichoice(\stdClass $question){
         
         global $DB;
@@ -169,6 +172,80 @@ class questionbank_manager {
 
         return true;
     }
+    // ------------------------------------------------------- OPM & LRR - Essay  ------------------------------------------------------- //
+    
+    private static function import_essay(\stdClass $question) {
+
+        global $DB;
+
+        if (!empty($question->imported)) {
+            return true;
+        }
+
+        $request = $DB->get_record(
+            'local_aiqg_requests',
+            ['id' => $question->requestid],
+            '*',
+            MUST_EXIST
+        );
+
+        $categoryid = $request->categoryid;
+        $qtype = \question_bank::get_qtype('essay');
+        $questionrecord = new \stdClass();
+        $questionrecord->qtype = 'essay';
+        $form = new \stdClass();
+        $form->category = $categoryid;
+        $form->name = substr(
+            strip_tags($question->questiontext),
+            0,
+            100
+        );
+        $form->questiontext = [
+            'text' => $question->questiontext,
+            'format' => FORMAT_HTML
+        ];
+
+        $form->generalfeedback = [
+            'text' => '',
+            'format' => FORMAT_HTML
+        ];
+
+        $form->defaultmark = 1;
+        $form->responseformat = 'editor';
+        $form->responserequired = 1;
+        $form->responsefieldlines = 15;
+        $form->attachments = 0;
+        $form->attachmentsrequired = 0;
+        $form->graderinfo = [
+            'text' => '',
+            'format' => FORMAT_HTML
+        ];
+        $form->responsetemplate = [
+            'text' => '',
+            'format' => FORMAT_HTML
+        ];
+        $form->minwordlimit = 0;
+        $form->maxwordlimit = 0;
+        $form->filetypeslist = '';
+        $form->maxbytes = 0;
+        $createdquestion = $qtype->save_question(
+            $questionrecord,
+            $form
+        );
+        
+        $question->imported = 1;
+
+        if (property_exists($question, 'moodlequestionid')) {
+            $question->moodlequestionid = $createdquestion->id;
+        }
+
+        $DB->update_record(
+            'local_aiqg_questions',
+            $question
+        );
+
+        return true;
+    }
 
     private static function import_truefalse(\stdClass $question) {
         throw new \moodle_exception(
@@ -179,12 +256,6 @@ class questionbank_manager {
     private static function import_shortanswer(\stdClass $question) {
         throw new \moodle_exception(
             'Short Answer import not implemented yet.'
-        );
-    }
-
-    private static function import_essay(\stdClass $question) {
-        throw new \moodle_exception(
-            'Essay import not implemented yet.'
         );
     }
 }
