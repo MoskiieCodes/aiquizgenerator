@@ -7,6 +7,7 @@ defined('MOODLE_INTERNAL') || die();
 require_once($GLOBALS['CFG']->libdir . '/questionlib.php');
 require_once($GLOBALS['CFG']->dirroot . '/question/type/multichoice/questiontype.php');
 require_once($GLOBALS['CFG']->dirroot . '/question/type/essay/questiontype.php');
+require_once($GLOBALS['CFG']->dirroot .'/question/type/truefalse/questiontype.php');
 
 class questionbank_manager {
 
@@ -38,8 +39,7 @@ class questionbank_manager {
         }
     }
 
-    // --------------------------------------------------- OPM & LRR - Multichoice ------------------------------------------------------- //
-    
+    // ------------------------------------------------------- OPM & LRR - Multichoice ------------------------------------------------------- //
     private static function import_multichoice(\stdClass $question){
         
         global $DB;
@@ -173,7 +173,6 @@ class questionbank_manager {
         return true;
     }
     // ------------------------------------------------------- OPM & LRR - Essay  ------------------------------------------------------- //
-    
     private static function import_essay(\stdClass $question) {
 
         global $DB;
@@ -245,12 +244,84 @@ class questionbank_manager {
         );
 
         return true;
-    }
-
+    }    
+    // ------------------------------------------------------- OPM & LRR - True/False  ------------------------------------------------------- //
     private static function import_truefalse(\stdClass $question) {
-        throw new \moodle_exception(
-            'True/False import not implemented yet.'
+        global $DB;
+
+        if (!empty($question->imported)) {
+            return true;
+        }
+
+        $request = $DB->get_record(
+            'local_aiqg_requests',
+            ['id' => $question->requestid],
+            '*',
+            MUST_EXIST
         );
+
+        $categoryid = $request->categoryid;
+        $data = json_decode($question->answerdata, true);
+
+        if (!isset($data['correct'])) {
+            throw new \moodle_exception(
+                'Missing correct value for question ID ' .
+                $question->id
+            );
+        }
+
+        $qtype = \question_bank::get_qtype('truefalse');
+        $questionrecord = new \stdClass();
+        $questionrecord->qtype = 'truefalse';
+        $form = new \stdClass();
+        $form->category = $categoryid;
+        $form->name = substr(
+            strip_tags($question->questiontext),
+            0,
+            100
+        );
+
+        $form->questiontext = [
+            'text' => $question->questiontext,
+            'format' => FORMAT_HTML
+        ];
+
+        $form->generalfeedback = [
+            'text' => '',
+            'format' => FORMAT_HTML
+        ];
+
+        $form->defaultmark = 1;
+
+        $form->correctanswer = $data['correct'] ? 1 : 0;
+
+        $form->feedbacktrue = [
+            'text' => 'Correct',
+            'format' => FORMAT_HTML
+        ];
+
+        $form->feedbackfalse = [
+            'text' => 'Incorrect',
+            'format' => FORMAT_HTML
+        ];
+
+        $createdquestion = $qtype->save_question(
+            $questionrecord,
+            $form
+        );
+
+        $question->imported = 1;
+
+        if (property_exists($question, 'moodlequestionid')) {
+            $question->moodlequestionid = $createdquestion->id;
+        }
+
+        $DB->update_record(
+            'local_aiqg_questions',
+            $question
+        );
+
+        return true;
     }
 
     private static function import_shortanswer(\stdClass $question) {
