@@ -1,6 +1,12 @@
 <?php
 
 require('../../config.php');
+
+// Enable error display for debugging
+@ini_set('display_errors', '1');
+@ini_set('display_startup_errors', '1');
+@error_reporting(E_ALL);
+
 require_login();
 
 global $DB, $OUTPUT, $PAGE;
@@ -15,6 +21,37 @@ $PAGE->set_heading('Review Questions');
 
 $action = optional_param('action', '', PARAM_ALPHA);
 $id = optional_param('id', 0, PARAM_INT);
+
+// Handle bulk actions first
+if ($action && !$id) {
+    require_sesskey();
+
+    if ($action === 'approve_all') {
+        $updated = $DB->execute(
+            "UPDATE {local_aiqg_questions} SET status = 'approved' WHERE status = 'pending'"
+        );
+
+        redirect(
+            new moodle_url('/local/ai_quiz_generator/import.php'),
+            'All questions approved. Import them from this page.',
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
+
+    if ($action === 'reject_all') {
+        $updated = $DB->execute(
+            "UPDATE {local_aiqg_questions} SET status = 'rejected' WHERE status = 'pending'"
+        );
+
+        redirect(
+            new moodle_url('/local/ai_quiz_generator/review.php'),
+            'All questions rejected.',
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
+}
 
 // Handle actions: approve, reject, edit, save.
 if ($action && $id) {

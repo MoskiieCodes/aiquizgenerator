@@ -1,0 +1,150 @@
+================================================================================
+QUICK FIX: Empty Page Issue with Ollama
+================================================================================
+
+PROBLEM: Questions not generating, empty page displayed
+
+CAUSE: The plugin was designed for OpenAI and doesn't handle Ollama's API 
+       response format correctly.
+
+SOLUTION: The code has been updated. Follow these steps:
+
+================================================================================
+STEP 1: Configure Plugin Settings
+================================================================================
+
+1. Go to: Site Administration > Plugins > Local plugins > AI Quiz Generator
+   Or: http://localhost/moodle/admin/settings.php?section=local_ai_quiz_generator
+
+2. Set these values:
+   - API Endpoint: http://localhost:11434/api/chat
+   - Model: llama3.2 (or whatever model you installed)
+   - API Key: ollama (or leave blank)
+   - Temperature: 0.7
+   - Max Tokens: 4096
+
+3. Click "Save changes"
+
+================================================================================
+STEP 2: Test Connection
+================================================================================
+
+1. Go to: http://localhost/moodle/local/ai_quiz_generator/debug_ollama.php
+
+2. Click "Test Ollama Connection"
+
+3. You should see:
+   - HTTP Status Code: 200
+   - ✅ Connection successful!
+   - A response from the model
+
+IF YOU SEE AN ERROR:
+   - Make sure Ollama is running: ollama serve
+   - Check the model is installed: ollama list
+   - If model not found: ollama pull llama3.2
+
+================================================================================
+STEP 3: Test Question Generation
+================================================================================
+
+1. Go to: http://localhost/moodle/local/ai_quiz_generator/test_ollama_generation.php
+
+2. This will generate 2 test questions
+
+3. You should see generated questions with answers displayed
+
+IF YOU SEE AN ERROR:
+   - Read the error message
+   - Check the Debug Information section
+   - Verify Ollama is responding properly
+
+================================================================================
+STEP 4: Generate Real Questions
+================================================================================
+
+1. Go to: http://localhost/moodle/local/ai_quiz_generator/index.php
+
+2. Fill out the form:
+   - Select a course
+   - Select a question category
+   - Enter number of questions (start with 2-3)
+   - Check at least one question type (e.g., Multiple Choice)
+   - Optional: Add a topic
+   - Click "Generate Questions"
+
+3. You should see: "X question(s) generated successfully"
+
+4. Click "Review Generated Questions"
+
+5. Approve, edit, or reject each question
+
+6. Go to: http://localhost/moodle/local/ai_quiz_generator/import.php
+   to import approved questions into the Question Bank
+
+================================================================================
+WHAT WAS CHANGED
+================================================================================
+
+1. ai_provider.php:
+   - Now detects Ollama endpoints automatically
+   - Handles Ollama's response format (different from OpenAI)
+   - Doesn't require API key for Ollama
+   - Better error messages showing raw responses
+
+2. index.php:
+   - Enabled error display for debugging
+
+3. New files added:
+   - debug_ollama.php - Test connection
+   - test_ollama_generation.php - Test generation
+   - OLLAMA_SETUP.md - Detailed setup guide
+   - QUICK_FIX.txt - This file
+
+================================================================================
+COMMON ISSUES
+================================================================================
+
+Issue: "cURL error: Connection refused"
+Fix: Start Ollama with: ollama serve
+
+Issue: Empty page, no error
+Fix: Check XAMPP error log at: xampp/apache/logs/error.log
+
+Issue: "Model not found"
+Fix: Pull the model: ollama pull llama3.2
+
+Issue: Invalid JSON or malformed questions
+Fix: Use a better model (llama3.2 or mistral)
+     Or reduce number of questions
+     Or disable "Use Course Content"
+
+Issue: Very slow (>2 minutes)
+Fix: Use smaller model: ollama pull llama3.2:1b
+     Or generate fewer questions at once
+
+================================================================================
+TESTING CHECKLIST
+================================================================================
+
+□ Ollama is running (ollama serve)
+□ Model is installed (ollama list)
+□ Plugin settings configured
+□ Connection test passes (debug_ollama.php)
+□ Generation test passes (test_ollama_generation.php)
+□ Main form works (index.php)
+□ Questions can be reviewed (review.php)
+□ Questions can be imported (import.php)
+
+================================================================================
+NEED HELP?
+================================================================================
+
+Run the debug scripts and check:
+1. debug_ollama.php - Shows connection status and configuration
+2. test_ollama_generation.php - Shows generation details and errors
+3. XAMPP error logs - Shows PHP errors
+4. Browser console - Shows JavaScript errors
+
+Read OLLAMA_SETUP.md for detailed troubleshooting guide.
+
+================================================================================

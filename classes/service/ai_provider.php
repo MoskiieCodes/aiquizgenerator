@@ -162,6 +162,18 @@ PROMPT;
         $temperature = (float) (get_config('local_ai_quiz_generator', 'temperature') ?: '0.7');
         $maxtokens = (int) (get_config('local_ai_quiz_generator', 'maxtokens') ?: 4096);
 
+        // Detect if using Ollama based on endpoint
+        $isOllama = (stripos($endpoint, 'ollama') !== false || stripos($endpoint, '11434') !== false);
+
+        // Set appropriate timeout based on provider
+        // Ollama needs more time for local inference, especially on CPU
+        $timeout = $isOllama ? 300 : 120; // 5 minutes for Ollama, 2 minutes for cloud APIs
+
+        // Increase PHP max execution time for Ollama
+        if ($isOllama) {
+            @set_time_limit(360); // 6 minutes
+        }
+
         $payload = [
             'model' => $model,
             'messages' => [
@@ -175,20 +187,39 @@ PROMPT;
                 ],
             ],
             'temperature' => $temperature,
-            'max_tokens' => $maxtokens,
+            'stream' => false,
         ];
+
+        // Add Ollama-specific optimizations
+        if ($isOllama) {
+            // Limit response length for faster generation
+            $payload['options'] = [
+                'num_predict' => 2048, // Limit output tokens
+                'num_ctx' => 4096,     // Context window
+            ];
+        } else {
+            // Add max_tokens only for OpenAI
+            $payload['max_tokens'] = $maxtokens;
+        }
 
         $ch = curl_init($endpoint);
 
+        $headers = [
+            'Content-Type: application/json',
+        ];
+
+        // Only add authorization header if API key is set and not using Ollama
+        if (!empty($apikey) && !$isOllama) {
+            $headers[] = 'Authorization: Bearer ' . $apikey;
+        }
+
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $apikey,
-            ],
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_POSTFIELDS => json_encode($payload),
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 120,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => 30, // Connection timeout
         ]);
 
         $result = curl_exec($ch);
@@ -203,7 +234,7 @@ PROMPT;
                 'local_ai_quiz_generator',
                 '',
                 null,
-                'cURL error: ' . $error
+                'cURL error: ' . $error . ' (This may be a timeout - try a smaller/faster model like llama3.2:1b)'
             );
         }
 
@@ -216,23 +247,39 @@ PROMPT;
                 'local_ai_quiz_generator',
                 '',
                 null,
-                'API error: ' . $errormsg
+                'API error: ' . $errormsg . ' | Raw response: ' . substr($result, 0, 500)
             );
         }
 
         $decoded = json_decode($result, true);
 
-        if (empty($decoded['choices'][0]['message']['content'])) {
+        // Try different response formats
+        $content = null;
+
+        // OpenAI format: choices[0].message.content
+        if (isset($decoded['choices'][0]['message']['content'])) {
+            $content = $decoded['choices'][0]['message']['content'];
+        }
+        // Ollama format: message.content
+        else if (isset($decoded['message']['content'])) {
+            $content = $decoded['message']['content'];
+        }
+        // Alternative Ollama format: response
+        else if (isset($decoded['response'])) {
+            $content = $decoded['response'];
+        }
+
+        if (empty($content)) {
             throw new \moodle_exception(
                 'error_api_empty',
                 'local_ai_quiz_generator',
                 '',
                 null,
-                'AI returned an empty response.'
+                'AI returned an empty response. Raw: ' . substr($result, 0, 500)
             );
         }
 
-        return $decoded['choices'][0]['message']['content'];
+        return $content;
     }
 
     /**
@@ -243,6 +290,9 @@ PROMPT;
      * @return array Parsed questions.
      */
     private static function parse_response(string $response, array $questiontypes): array {
+
+        // Store original for error reporting
+        $original = $response;
 
         // Strip markdown code fences if the AI included them despite instructions.
         $response = trim($response);
@@ -257,7 +307,13 @@ PROMPT;
                 'local_ai_quiz_generator',
                 '',
                 null,
-                'Failed to parse AI response as JSON: ' . json_last_error_msg()
+                'Failed to parse AI response as JSON: ' . json_last_error_msg() . 
+                '<br><br><strong>AI returned:</strong><br><pre>' . htmlspecialchars(substr($original, 0, 1000)) . '</pre>' .
+                '<br><strong>Possible solutions:</strong><br>' .
+                '1. Switch to llama3.2 model (better JSON compliance)<br>' .
+                '2. Generate fewer questions at once<br>' .
+                '3. Try again (sometimes the AI makes mistakes)<br>' .
+                '4. Use debug_ai_response.php to see the exact response'
             );
         }
 
@@ -267,7 +323,7 @@ PROMPT;
                 'local_ai_quiz_generator',
                 '',
                 null,
-                'AI response is not a JSON array.'
+                'AI response is not a JSON array. Got: ' . substr($original, 0, 500)
             );
         }
 

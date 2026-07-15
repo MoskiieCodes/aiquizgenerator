@@ -2,6 +2,14 @@
 
 require('../../config.php');
 
+// Enable error reporting for debugging
+@ini_set('display_errors', '1');
+@ini_set('display_startup_errors', '1');
+@error_reporting(E_ALL);
+
+// Increase execution time for Ollama (can be slow on CPU)
+@set_time_limit(360); // 6 minutes
+
 require_login();
 
 // Require a course ID parameter for capability checking.

@@ -1,0 +1,158 @@
+================================================================================
+TIMEOUT FIX: Maximum execution time exceeded
+================================================================================
+
+PROBLEM: "Fatal error: Maximum execution time of 120 seconds exceeded"
+
+CAUSE: Your model (llama3.1) is too large/slow for quick generation.
+       llama3.1 is a 4.7 GB model that can take 2-5 minutes per generation,
+       especially on CPU without GPU acceleration.
+
+================================================================================
+SOLUTION 1: Switch to a Faster Model (RECOMMENDED)
+================================================================================
+
+Step 1: Check available models
+   Go to: http://localhost/moodle/local/ai_quiz_generator/check_ollama_models.php
+
+Step 2: Choose a faster model:
+
+   OPTION A: llama3.2:1b (Fastest)
+   - Size: 1.3 GB
+   - Speed: 10-30 seconds
+   - Quality: Good
+   - Install: ollama pull llama3.2:1b
+   
+   OPTION B: llama3.2 (RECOMMENDED - Best Balance)
+   - Size: 2 GB  
+   - Speed: 30-60 seconds
+   - Quality: Very Good
+   - Install: ollama pull llama3.2
+   
+   OPTION C: Keep llama3.1 (Slowest but Best Quality)
+   - Size: 4.7 GB
+   - Speed: 60-180 seconds (needs GPU)
+   - Quality: Excellent
+   - Already installed
+
+Step 3: Switch model in plugin settings
+   - Go to: Site Administration > Plugins > Local > AI Quiz Generator
+   - Change "Model" to: llama3.2 or llama3.2:1b
+   - Click Save
+
+   OR use the "Use This" button in check_ollama_models.php
+
+================================================================================
+SOLUTION 2: Increase Timeout (If you want to keep llama3.1)
+================================================================================
+
+The timeout has already been increased to 5 minutes (300 seconds) in the code.
+
+But if you still get timeouts with llama3.1:
+
+1. Edit php.ini in XAMPP:
+   - Open: C:\xampp\php\php.ini
+   - Find: max_execution_time = 120
+   - Change to: max_execution_time = 600
+   - Restart Apache
+
+2. Generate fewer questions at a time:
+   - Start with 2 questions instead of 5-10
+   - Disable "Use Course Content" (reduces prompt size)
+
+================================================================================
+WHAT WAS FIXED IN THE CODE
+================================================================================
+
+1. Increased cURL timeout to 300 seconds (5 minutes) for Ollama
+2. Increased PHP execution time to 360 seconds (6 minutes) for Ollama
+3. Added Ollama-specific optimizations:
+   - num_predict: 2048 (limits output tokens)
+   - num_ctx: 4096 (context window)
+4. Better error messages with timeout hints
+5. Connection timeout set to 30 seconds
+
+================================================================================
+PERFORMANCE COMPARISON
+================================================================================
+
+Model Size vs Generation Time (2 multiple choice questions):
+
+llama3.2:1b (1.3 GB)
+├─ CPU: 15-30 seconds ✅ FAST
+└─ GPU: 5-10 seconds ⚡ VERY FAST
+
+llama3.2 (2 GB)
+├─ CPU: 30-60 seconds ✅ ACCEPTABLE
+└─ GPU: 10-20 seconds ⚡ FAST
+
+llama3.1 (4.7 GB)
+├─ CPU: 90-180 seconds ⚠️ SLOW (may timeout)
+└─ GPU: 30-60 seconds ✅ ACCEPTABLE
+
+mistral (4 GB)
+├─ CPU: 60-120 seconds ⚠️ SLOW
+└─ GPU: 20-40 seconds ✅ FAST
+
+================================================================================
+RECOMMENDED WORKFLOW
+================================================================================
+
+1. Use check_ollama_models.php to see your installed models
+2. Switch to llama3.2 or llama3.2:1b
+3. Test with test_ollama_generation.php
+4. Start generating questions with 2-3 at a time
+5. Gradually increase batch size once you know your speed
+
+================================================================================
+TESTING COMMANDS
+================================================================================
+
+# Check if Ollama is running
+curl http://localhost:11434/api/tags
+
+# List installed models
+ollama list
+
+# Pull faster model
+ollama pull llama3.2
+
+# Test model speed (in terminal)
+ollama run llama3.2 "Generate a simple multiple choice math question in JSON format"
+
+# Preload model into memory (makes first generation faster)
+ollama run llama3.2
+
+================================================================================
+QUICK LINKS
+================================================================================
+
+1. Check Models: check_ollama_models.php
+2. Test Generation: test_ollama_generation.php  
+3. Plugin Settings: /admin/settings.php?section=local_ai_quiz_generator
+4. Debug Connection: debug_ollama.php
+
+================================================================================
+STILL HAVING ISSUES?
+================================================================================
+
+If llama3.2 still times out:
+
+1. Check if you have a GPU:
+   - NVIDIA: Check Task Manager > Performance > GPU
+   - Ollama will use GPU automatically if available
+
+2. Make sure Ollama is using GPU:
+   - Look for "loaded model" message when running ollama
+   - Should say "using GPU" if available
+
+3. Close other programs to free up RAM/VRAM
+
+4. Try the smallest model:
+   ollama pull llama3.2:1b
+
+5. Check system resources:
+   - Task Manager > Performance
+   - Ollama should show CPU/GPU usage during generation
+
+================================================================================
