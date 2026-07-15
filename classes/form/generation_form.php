@@ -5,7 +5,6 @@ namespace local_ai_quiz_generator\form;
 defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->libdir . '/formslib.php');
-// use core_course_category;
 
 class generation_form extends \moodleform {
 
@@ -15,15 +14,15 @@ class generation_form extends \moodleform {
 
         global $DB;
 
+        // Course selector.
         $courses = $DB->get_records('course', null, 'fullname ASC');
 
-        $courseoptions = [];
+        $courseoptions = ['' => '-- Select a course --'];
 
         foreach ($courses as $course) {
             if ($course->id == SITEID) {
                 continue;
             }
-
             $courseoptions[$course->id] = $course->fullname;
         }
 
@@ -31,33 +30,25 @@ class generation_form extends \moodleform {
             'select',
             'courseid',
             'Course',
-            $courseoptions
+            $courseoptions,
+            ['id' => 'id_courseid']
         );
 
-        $mform->addRule(
-            'courseid',
-            'Required',
-            'required',
-            null,
-            'client'
-        );
-        
-        //---------------------------------------------------- OPM - Question category dropdown -------------------------------------- //
+        $mform->addRule('courseid', 'Required', 'required', null, 'client');
 
+        // Question category — initially loads all, filtered by JS on course change.
         $categories = $DB->get_records(
             'question_categories',
             null,
             'name ASC'
         );
 
-        $categoryoptions = [];
+        $categoryoptions = ['' => '-- Select a category --'];
 
         foreach ($categories as $category) {
-
             if ($category->name === 'top') {
                 continue;
             }
-
             $categoryoptions[$category->id] = $category->name;
         }
 
@@ -65,18 +56,51 @@ class generation_form extends \moodleform {
             'select',
             'categoryid',
             'Question Category',
-            $categoryoptions
+            $categoryoptions,
+            ['id' => 'id_categoryid']
         );
 
-        $mform->addRule(
-            'categoryid',
-            'Required',
-            'required',
-            null,
-            'client'
+        $mform->addRule('categoryid', 'Required', 'required', null, 'client');
+
+        // ---------------------------------------------------- Content & Topic ------------------------------------------//
+
+        $mform->addElement(
+            'advcheckbox',
+            'usecontent',
+            'Use Course Content',
+            'Extract course materials (pages, books, lessons) and use them as context for AI generation'
         );
 
-        // ---------------------------------------------------- OPM - Question Count ---------------------------------------------//
+        $mform->setDefault('usecontent', 1);
+
+        $mform->addElement(
+            'textarea',
+            'topic',
+            'Topic / Focus (optional)',
+            ['rows' => 3, 'cols' => 60]
+        );
+
+        $mform->setType('topic', PARAM_TEXT);
+
+        $mform->addHelpButton('topic', 'topic', 'local_ai_quiz_generator');
+
+        // ---------------------------------------------------- Difficulty -----------------------------------------------//
+
+        $mform->addElement(
+            'select',
+            'difficulty',
+            'Difficulty Level',
+            [
+                'easy' => 'Easy',
+                'medium' => 'Medium',
+                'hard' => 'Hard',
+            ]
+        );
+
+        $mform->setDefault('difficulty', 'medium');
+
+        // ---------------------------------------------------- Question Count -------------------------------------------//
+
         $mform->addElement(
             'text',
             'questioncount',
@@ -84,63 +108,33 @@ class generation_form extends \moodleform {
         );
 
         $mform->setType('questioncount', PARAM_INT);
+        $mform->addRule('questioncount', 'Required', 'required', null, 'client');
 
-        $mform->addRule(
-            'questioncount',
-            'Required',
-            'required',
-            null,
-            'client'
-        );
+        // ---------------------------------------------------- Question Types -------------------------------------------//
 
-        $mform->addElement(
-            'advcheckbox',
-            'multichoice',
-            'Multiple Choice'
-        );
+        $mform->addElement('advcheckbox', 'multichoice', 'Multiple Choice');
+        $mform->addElement('advcheckbox', 'truefalse', 'True / False');
+        $mform->addElement('advcheckbox', 'shortanswer', 'Short Answer');
+        $mform->addElement('advcheckbox', 'essay', 'Essay');
 
-        $mform->addElement(
-            'advcheckbox',
-            'truefalse',
-            'True / False'
-        );
-
-        $mform->addElement(
-            'advcheckbox',
-            'shortanswer',
-            'Short Answer'
-        );
-
-        $mform->addElement(
-            'advcheckbox',
-            'essay',
-            'Essay'
-        );
-
-        $this->add_action_buttons(
-            true,
-            'Generate Questions'
-        );
+        $this->add_action_buttons(true, 'Generate Questions');
     }
 
     public function validation($data, $files) {
 
         $errors = parent::validation($data, $files);
+
         if (
             empty($data['multichoice']) &&
             empty($data['truefalse']) &&
             empty($data['shortanswer']) &&
             empty($data['essay'])
         ) {
-            $errors['multichoice'] =
-                'Select at least one question type';
+            $errors['multichoice'] = 'Select at least one question type';
         }
-        
-        if (!empty($data['questioncount']) &&
-            $data['questioncount'] <= 0) {
 
-            $errors['questioncount'] =
-                'Must be greater than zero';
+        if (!empty($data['questioncount']) && $data['questioncount'] <= 0) {
+            $errors['questioncount'] = 'Must be greater than zero';
         }
 
         return $errors;

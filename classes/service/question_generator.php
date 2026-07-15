@@ -6,60 +6,51 @@ defined('MOODLE_INTERNAL') || die();
 
 class question_generator {
 
-    public static function generate($requestid, $count,  $questiontypes) {
+    /**
+     * Generate questions using AI and store them in the plugin's table.
+     *
+     * @param int $requestid The request record ID.
+     * @param int $count Number of questions to generate.
+     * @param array $questiontypes Question types to generate.
+     * @param string $topic Topic/subject for question generation.
+     * @param string $difficulty Difficulty level (easy, medium, hard).
+     * @param int $courseid Course ID for content extraction.
+     */
+    public static function generate(
+        int $requestid,
+        int $count,
+        array $questiontypes,
+        string $topic = '',
+        string $difficulty = 'medium',
+        int $courseid = 0
+    ): void {
 
         global $DB;
 
-        for ($i = 1; $i <= $count; $i++) {
+        // Extract course content if a course is selected.
+        $coursecontent = '';
+        if ($courseid > 0) {
+            $coursecontent = content_extractor::extract_course_content($courseid);
+        }
+
+        // Get generated questions from the AI provider.
+        $questions = ai_provider::generate_questions(
+            $count,
+            $questiontypes,
+            $topic,
+            $difficulty,
+            $coursecontent
+        );
+
+        foreach ($questions as $generatedquestion) {
 
             $question = new \stdClass();
             $question->requestid = $requestid;
-            $randomtype = $questiontypes[
-                array_rand($questiontypes)
-            ];
-
-            $question->questiontype = $randomtype;
-
-            switch ($randomtype) {
-
-                case 'multichoice':
-                    $question->questiontext =
-                        "Multiple Choice Question {$i}";
-
-                    $question->answerdata = json_encode([
-                        'answers' => ['A', 'B', 'C', 'D'],
-                        'correct' => 0
-                    ]);
-                    break;
-
-                case 'truefalse':
-                    $question->questiontext =
-                        "True/False Question {$i}";
-
-                    $question->answerdata = json_encode([
-                        'correct' => true
-                    ]);
-                    break;
-
-                case 'shortanswer':
-                    $question->questiontext =
-                        "Short Answer Question {$i}";
-
-                    $question->answerdata = json_encode([
-                        'answer' => 'Sample answer'
-                    ]);
-                    break;
-
-                case 'essay':
-                    $question->questiontext =
-                        "Essay Question {$i}";
-
-                    $question->answerdata = json_encode([
-                        'instructions' => 'Write a detailed response.'
-                    ]);
-                    break;
-            }
-
+            $question->questiontype = $generatedquestion['questiontype'];
+            $question->questiontext = $generatedquestion['questiontext'];
+            $question->answerdata = json_encode(
+                $generatedquestion['answerdata']
+            );
             $question->status = 'pending';
             $question->timecreated = time();
 

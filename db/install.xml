@@ -30,6 +30,7 @@
                 <FIELD NAME="questiontext" TYPE="text" NOTNULL="true"/>
                 <FIELD NAME="answerdata" TYPE="text" NOTNULL="false"/>
                 <FIELD NAME="status" TYPE="char" LENGTH="50" NOTNULL="true"/>
+                <FIELD NAME="imported" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
                 <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true"/>
             </FIELDS>
 

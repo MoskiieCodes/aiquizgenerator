@@ -4,7 +4,16 @@ require('../../config.php');
 
 require_login();
 
-$context = context_system::instance();
+// Require a course ID parameter for capability checking.
+$courseid = optional_param('courseid', 0, PARAM_INT);
+
+if ($courseid) {
+    $context = context_course::instance($courseid);
+} else {
+    $context = context_system::instance();
+}
+
+require_capability('local/ai_quiz_generator:generate', $context);
 
 require_once(
     $CFG->dirroot .
@@ -14,12 +23,24 @@ require_once(
     $CFG->dirroot .
     '/local/ai_quiz_generator/classes/service/question_generator.php'
 );
+require_once(
+    $CFG->dirroot .
+    '/local/ai_quiz_generator/classes/service/ai_provider.php'
+);
+require_once(
+    $CFG->dirroot .
+    '/local/ai_quiz_generator/classes/service/content_extractor.php'
+);
+
 $PAGE->set_context($context);
-$PAGE->set_url('/local/ai_quiz_generator/index.php');
+$PAGE->set_url('/local/ai_quiz_generator/index.php', ['courseid' => $courseid]);
 $PAGE->set_title('AI Quiz Generator');
 $PAGE->set_heading('AI Quiz Generator');
 
 $form = new \local_ai_quiz_generator\form\generation_form();
+
+// Load the AMD module for dynamic category filtering.
+$PAGE->requires->js_call_amd('local_ai_quiz_generator/category_filter', 'init');
 
 echo $OUTPUT->header();
 
@@ -27,61 +48,23 @@ if ($data = $form->get_data()) {
 
     global $DB, $USER;
 
+    // Verify capability against the selected course.
+    $coursecontext = context_course::instance($data->courseid);
+    require_capability('local/ai_quiz_generator:generate', $coursecontext);
+
     $record = new \stdClass();
     $record->userid = $USER->id;
-    // $record->courseid = 107; // Temporary test course.
-
-     // --------------------------------------------------- OPM - Calculating the category manually -----------------------------------
-    
-    // $coursecontext = \context_course::instance(
-    //     $data->courseid
-    // );
-
-    // echo '<pre>';
-    // echo 'Course ID: ' . $data->courseid . PHP_EOL;
-    // echo 'Context ID: ' . $coursecontext->id . PHP_EOL;
-    // echo '</pre>';
-    //die();
- 
-    // --------------------------------------------------- OPM - Calculating the category manually -----------------------------------
-
-    // $category = $DB->get_record_sql(
-    //     "
-    //     SELECT qc.*
-    //     FROM {question_categories} qc
-    //     JOIN {context} qbctx
-    //         ON qbctx.id = qc.contextid
-    //     WHERE qbctx.path LIKE ?
-    //     AND qc.name <> 'top'
-    //     ORDER BY qc.id ASC
-    //     ",
-    //     ['%/' . $coursecontext->id . '/%'],
-    //     MUST_EXIST
-    // );
-
-    // echo '<pre>';
-    // print_r($category);
-    // echo '</pre>';
-    // die();
     $record->courseid = $data->courseid;
     $record->categoryid = $data->categoryid;
-    // $record->categoryid = $category->id;
-    //$record->categoryid = 4; // Temporary test category.
     $record->questioncount = $data->questioncount;
     $record->status = 'pending';
     $record->timecreated = time();
 
-    // ------------------------------------------------------------- OPM - Debugger Text -------------------------------------------------------//
-        // echo '<pre>';
-        // print_r($record);
-        // echo '</pre>';
-        //die();
-    // -----------------------------------------------------------------------------------------------------------------------------------------//
-   
     $requestid = $DB->insert_record(
         'local_aiqg_requests',
         $record
     );
+
     $selectedtypes = [];
 
     if (!empty($data->multichoice)) {
@@ -99,24 +82,44 @@ if ($data = $form->get_data()) {
     if (!empty($data->essay)) {
         $selectedtypes[] = 'essay';
     }
+
     if (empty($selectedtypes)) {
         throw new moodle_exception(
             'Please select at least one question type.'
         );
     }
-    \local_ai_quiz_generator\service\question_generator::generate(
-        $requestid,
-        $data->questioncount,
-        $selectedtypes
-    );
-    echo $OUTPUT->notification(
-        'Generation request saved successfully',
-        'notifysuccess'
-    );
 
-    echo html_writer::div(
-        'Request ID: ' . $requestid
-    );
+    $topic = $data->topic ?? '';
+    $difficulty = $data->difficulty ?? 'medium';
+    $courseid = !empty($data->usecontent) ? (int) $data->courseid : 0;
+
+    try {
+        \local_ai_quiz_generator\service\question_generator::generate(
+            $requestid,
+            $data->questioncount,
+            $selectedtypes,
+            $topic,
+            $difficulty,
+            $courseid
+        );
+
+        echo $OUTPUT->notification(
+            $data->questioncount . ' question(s) generated successfully. Review them before importing.',
+            'notifysuccess'
+        );
+
+        echo html_writer::link(
+            new moodle_url('/local/ai_quiz_generator/review.php'),
+            'Review Generated Questions',
+            ['class' => 'btn btn-primary mt-2']
+        );
+
+    } catch (\Throwable $e) {
+        echo $OUTPUT->notification(
+            'Generation failed: ' . $e->getMessage(),
+            'notifyproblem'
+        );
+    }
 }
 
 $form->display();
